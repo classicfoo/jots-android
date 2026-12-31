@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     ImageButton icon(int resource,String desc,Runnable event){ImageButton b=new ImageButton(this);b.setImageResource(resource);b.setContentDescription(desc);b.setBackgroundColor(Color.TRANSPARENT);b.setScaleType(ImageView.ScaleType.CENTER);b.setPadding(0,0,0,0);b.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));b.setOnClickListener(v->event.run());return b;}
     void divider(LinearLayout l){View v=new View(this);v.setBackgroundColor(LINE);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     void reset(int color){if(preview!=null){preview.destroy();preview=null;}root=col();root.setBackgroundColor(color);root.setPadding(dp(16),dp(8),dp(16),dp(4));root.setOnApplyWindowInsetsListener((v,i)->{int t=i.getSystemWindowInsetTop(),b=i.getSystemWindowInsetBottom();v.setPadding(dp(16),dp(8)+t,dp(16),dp(4)+b);return i;});setContentView(root);}
-    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setWindowSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);String saved=b==null?"":b.getString("open","");bin=b!=null&&b.getBoolean("bin");if(!saved.isEmpty()&&NoteStore.get(this,saved)!=null)showNote(saved,b.getBoolean("edit"));else showList();SyncJob.schedule(this);}
+    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);String saved=b==null?"":b.getString("open","");bin=b!=null&&b.getBoolean("bin");if(!saved.isEmpty()&&NoteStore.get(this,saved)!=null)showNote(saved,b.getBoolean("edit"));else showList();SyncJob.schedule(this);}
     @Override public void onResume(){super.onResume();ui.removeCallbacks(tick);ui.post(tick);SyncJob.schedule(this);}
     @Override public void onPause(){super.onPause();ui.removeCallbacks(tick);storeEdit();SyncJob.schedule(this);}
     @Override protected void onSaveInstanceState(Bundle b){storeEdit();b.putString("open",open);b.putBoolean("edit",editor!=null);b.putBoolean("bin",bin);super.onSaveInstanceState(b);}
@@ -97,12 +97,12 @@ public class MainActivity extends Activity {
             if(trashIcon!=null){trashIcon.setImageResource(n.isTrashed()?R.drawable.ic_restore:R.drawable.ic_trash);trashIcon.setContentDescription(n.isTrashed()?"Restore":"Move to trash");}
         }return;}
         java.util.List<NoteStore.N> notes=NoteStore.list(this);int pending=0;String q=filter.toLowerCase(Locale.ROOT);StringBuilder sig=new StringBuilder(q).append(bin);
-        for(NoteStore.N n:notes){if(n.pending())pending++;sig.append(n.id).append(n.version).append(n.revision).append(n.pending()).append(n.isTrashed()).append(n.isPinned()).append(n.localTime).append(n.notice);}
+        for(NoteStore.N n:notes){if(n.pending())pending++;sig.append(n.id).append(n.version).append(n.revision).append(n.pending()).append(n.isTrashed()).append(n.purged).append(n.isPinned()).append(n.localTime).append(n.notice);}
         if(!SyncJob.paired(this))state.setText("Connect to Jots · notes saved on device");else if(!online())state.setText("Offline"+(pending>0?" · "+pending+" pending":""));else if(SyncJob.running.get())state.setText("Syncing…");else if(pending>0)state.setText(pending+" waiting to sync");else if(!SyncJob.status.isEmpty())state.setText(SyncJob.status);else state.setText("");
         state.setVisibility(state.getText().length()==0?View.GONE:View.VISIBLE);
         if(sig.toString().equals(signature))return;signature=sig.toString();rows.removeAllViews();int shown=0;
         for(NoteStore.N n:notes){
-            if(n.isTrashed()!=bin||!q.isEmpty()&&!((n.name()+" "+n.body).toLowerCase(Locale.ROOT).contains(q)))continue;shown++;
+            if(n.purged||n.isTrashed()!=bin||!q.isEmpty()&&!((n.name()+" "+n.body).toLowerCase(Locale.ROOT).contains(q)))continue;shown++;
             LinearLayout item=col();item.setPadding(dp(10),dp(14),dp(10),dp(14));TextView title=tx((n.isPinned()?"Pinned · ":"")+n.name(),16,INK);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);item.addView(title);
             TextView sn=tx(n.snippet(),14,MUTED);sn.setMaxLines(1);sn.setEllipsize(TextUtils.TruncateAt.END);sn.setPadding(0,dp(3),0,0);item.addView(sn);
             if(!n.notice.isEmpty()){TextView notice=tx(n.notice,12,MUTED);item.addView(notice);}else if(n.pending()){TextView pendingLabel=tx("Pending sync",11,MUTED);item.addView(pendingLabel);}

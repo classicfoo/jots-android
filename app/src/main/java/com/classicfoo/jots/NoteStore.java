@@ -10,14 +10,14 @@ final class NoteStore {
     static class N {
         String id,body="",base="",legacy="",title="",modified="",created="",conflictOf="",notice="";
         long version=0,revision=0,localTime=0;
-        boolean dirty=false,trashed=false,pinned=false;
+        boolean dirty=false,trashed=false,pinned=false,purged=false;
         int wantPin=-1,wantTrash=-1;
         boolean isPinned(){return wantPin==-1?pinned:wantPin==1;}
         boolean isTrashed(){return wantTrash==-1?trashed:wantTrash==1;}
         boolean pending(){return dirty||wantPin!=-1||wantTrash!=-1;}
-        JSONObject json()throws JSONException{return new JSONObject().put("id",id).put("body",body).put("base",base).put("legacy",legacy).put("title",title).put("version",version).put("revision",revision).put("localTime",localTime).put("dirty",dirty).put("trashed",trashed).put("pinned",pinned).put("modified",modified).put("conflictOf",conflictOf).put("created",created).put("notice",notice).put("wantPin",wantPin).put("wantTrash",wantTrash);}
+        JSONObject json()throws JSONException{return new JSONObject().put("id",id).put("body",body).put("base",base).put("legacy",legacy).put("title",title).put("version",version).put("revision",revision).put("localTime",localTime).put("dirty",dirty).put("trashed",trashed).put("pinned",pinned).put("modified",modified).put("conflictOf",conflictOf).put("created",created).put("notice",notice).put("wantPin",wantPin).put("wantTrash",wantTrash).put("purged",purged);}
         static N from(JSONObject j)throws JSONException{
-            N n=new N();n.id=j.getString("id");n.body=j.optString("body");n.base=j.optString("base");n.legacy=j.optString("legacy");n.title=j.optString("title");n.version=j.optLong("version");n.revision=j.optLong("revision");n.localTime=j.optLong("localTime");n.dirty=j.optBoolean("dirty");n.trashed=j.optBoolean("trashed");n.pinned=j.optBoolean("pinned");n.modified=j.optString("modified");n.conflictOf=j.optString("conflictOf");n.created=j.optString("created");n.notice=j.optString("notice");n.wantPin=j.optInt("wantPin",-1);n.wantTrash=j.optInt("wantTrash",-1);return n;
+            N n=new N();n.id=j.getString("id");n.body=j.optString("body");n.base=j.optString("base");n.legacy=j.optString("legacy");n.title=j.optString("title");n.version=j.optLong("version");n.revision=j.optLong("revision");n.localTime=j.optLong("localTime");n.dirty=j.optBoolean("dirty");n.trashed=j.optBoolean("trashed");n.pinned=j.optBoolean("pinned");n.modified=j.optString("modified");n.conflictOf=j.optString("conflictOf");n.created=j.optString("created");n.notice=j.optString("notice");n.wantPin=j.optInt("wantPin",-1);n.wantTrash=j.optInt("wantTrash",-1);n.purged=j.optBoolean("purged",false);return n;
         }
         String name(){boolean fence=false;for(String l:body.split("\\r?\\n",-1)){if(l.trim().startsWith("```")||l.trim().startsWith("~~~"))fence=!fence;if(!fence&&l.matches("^ {0,3}#\\s+.+"))return l.trim().substring(1).trim();}if(!legacy.isEmpty())return legacy;if(!title.isEmpty())return title;return "Untitled";}
         String snippet(){String s=body.trim();if(s.startsWith("# ")&&s.contains("\n"))s=s.substring(s.indexOf('\n')+1).trim();return s.replaceAll("\\s+"," ");}
@@ -48,7 +48,7 @@ final class NoteStore {
         if(!trash&&l.wantPin==sent.wantPin)l.wantPin=-1;
         l.notice="Note changed elsewhere. Review and try the action again.";
         if(!l.dirty&&r!=null){l.body=r.body;l.base=r.body;l.title=r.title;l.legacy=r.legacy;l.version=r.version;l.pinned=r.pinned;l.trashed=r.trashed;l.created=r.created;l.modified=r.modified;}
-        if(!l.dirty&&r==null)l.trashed=true;save(c,l);
+        if(!l.dirty&&r==null){l.trashed=true;l.purged=true;}save(c,l);
     }
     static N fromRemote(JSONObject j)throws JSONException{N n=new N();n.id=j.getString("id");n.body=j.getString("body");n.base=n.body;n.version=j.getLong("version");n.legacy=j.optString("legacy_title");n.title=j.optString("title");n.trashed=j.optInt("trashed")==1;n.pinned=j.optInt("pinned")==1;n.modified=j.optString("modified");n.created=j.optString("created");try{n.localTime=java.time.Instant.parse(n.modified).toEpochMilli();}catch(Exception e){n.localTime=System.currentTimeMillis();}return n;}
     static synchronized void pull(Context c,JSONObject j)throws Exception{N r=fromRemote(j),l=get(c,r.id);if(l!=null&&(l.pending()||r.id.equals(editing)||l.version>r.version||(l.version==r.version&&!l.created.isEmpty())))return;save(c,r);}
@@ -62,7 +62,7 @@ final class NoteStore {
         String cid=SyncPolicy.conflictId(l.id,v,l.revision);
         if(get(c,cid)==null){N copy=new N();copy.id=cid;copy.conflictOf=l.id;String title=l.name().replaceAll("[\\r\\n]+"," ");if(title.length()>100)title=title.substring(0,100);
         copy.body="# Conflict copy: "+title+"\n\nOriginal: https://jots.classicfoo.com/#note/"+l.id+"\n\n"+l.body;copy.dirty=true;copy.revision=1;copy.localTime=System.currentTimeMillis();save(c,copy);}
-        if(r==null){l.dirty=false;l.trashed=true;l.wantPin=-1;l.wantTrash=-1;save(c,l);}else{if(l.wantTrash!=-1||l.wantPin!=-1)r.notice="Conflict copy saved. Review note actions again.";save(c,r);}return true;
+        if(r==null){l.dirty=false;l.trashed=true;l.purged=true;l.wantPin=-1;l.wantTrash=-1;save(c,l);}else{if(l.wantTrash!=-1||l.wantPin!=-1)r.notice="Conflict copy saved. Review note actions again.";save(c,r);}return true;
     }
-    static synchronized void absent(Context c,N snap)throws Exception{N l=get(c,snap.id);if(l==null||l.pending()||l.version==0||l.id.equals(editing))return;l.trashed=true;save(c,l);}
+    static synchronized void absent(Context c,N snap)throws Exception{N l=get(c,snap.id);if(l==null||l.pending()||l.version==0||l.id.equals(editing))return;l.trashed=true;l.purged=true;save(c,l);}
 }
